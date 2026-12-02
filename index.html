@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Novac">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="color-scheme" content="light dark">
+<title>Novac</title>
+<style>
+:root{--bg:#edf1f4;--card:#fff;--ink:#101820;--mute:#667684;--line:#d8e0e6;--acc:#2447f5;--accsoft:#dfe6ff;--warn:#b4540a}
+@media (prefers-color-scheme:dark){:root{--bg:#0e141a;--card:#161e26;--ink:#e8eef2;--mute:#8b9aa7;--line:#26323d;--acc:#7c9bff;--accsoft:#1e2a4d;--warn:#f0a35e}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 ui-rounded,-apple-system,"SF Pro Rounded",system-ui,sans-serif;padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 24px)}
+main{max-width:640px;margin:0 auto;padding:16px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.top button{width:44px;height:44px;font-size:20px}
+.month{font-size:18px;font-weight:600;text-transform:capitalize;text-align:center;flex:1}
+.total{margin:18px 0 4px;font-size:46px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.sub{color:var(--mute);margin:0 0 20px}
+h2{font-size:15px;font-weight:600;margin:26px 0 10px;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 14px}
+.bar{padding:10px 0;border-bottom:1px solid var(--line)}
+.bar:last-child{border:0}
+.bar .row{display:flex;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
+.bar .track{height:6px;background:var(--accsoft);border-radius:3px;margin-top:6px;overflow:hidden}
+.bar .fill{height:100%;background:var(--acc);border-radius:3px}
+.tx{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.tx:last-child{border:0}
+.tx .m{font-weight:500;overflow-wrap:anywhere}
+.tx .a{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.tx .d{color:var(--mute);font-size:13px}
+select{font:inherit;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:3px 6px;max-width:100%}
+select.todo{border-color:var(--warn);color:var(--warn)}
+button,.btn{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer}
+button.primary,.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+@media (prefers-color-scheme:dark){button.primary,.btn.primary{color:#0e141a}}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.actions>*{flex:1 1 140px;text-align:center}
+.note{color:var(--mute);font-size:14px;padding:12px 0}
+.warn{color:var(--warn)}
+.empty{padding:18px 0;color:var(--mute)}
+textarea{width:100%;min-height:110px;font:14px ui-monospace,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px;margin:10px 0}
+details{margin-top:14px}
+summary{cursor:pointer;color:var(--mute)}
+#msg{margin-top:14px;min-height:20px;font-size:14px}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <button id="prev" aria-label="Prethodni mjesec">‹</button>
+    <div class="month" id="month"></div>
+    <button id="next" aria-label="Sljedeći mjesec">›</button>
+  </div>
+  <div class="total" id="total"></div>
+  <p class="sub" id="sub"></p>
+
+  <div id="todoWrap" hidden>
+    <h2>Treba kategoriju</h2>
+    <div class="card" id="todo"></div>
+  </div>
+
+  <h2>Po kategorijama</h2>
+  <div class="card" id="cats"></div>
+
+  <h2>Gdje najviše trošiš</h2>
+  <div class="card" id="top"></div>
+
+  <h2>Sve kupovine</h2>
+  <div class="card" id="list"></div>
+
+  <div class="actions">
+    <label class="btn primary" for="smsFile">Uvezi sms.txt</label>
+    <button id="exp">Spremi backup</button>
+    <label class="btn" for="bakFile">Vrati backup</label>
+  </div>
+  <input type="file" id="smsFile" accept=".txt,text/plain">
+  <input type="file" id="bakFile" accept=".json,application/json">
+
+  <details>
+    <summary>Zalijepi SMS ručno</summary>
+    <textarea id="paste" placeholder="Zalijepi jednu ili više poruka banke"></textarea>
+    <button id="pasteGo">Dodaj</button>
+  </details>
+
+  <div id="msg" role="status"></div>
+  <div class="note" id="backupNote"></div>
+</main>
+
+<script>
+const CATS=["Hrana","Dom","Prevoz","Zabava","Pretplate","Zdravlje","Odjeća","Van kuće","Ostalo"];
+const DEFAULTS=[
+ ["Hrana",/SPAR|MERCATOR|HOFER|LIDL|TUS|ENGROTUS|MARKET|PEKARNA|PEKARIJA|BAKERY|MESNICA|DM |MULLER/i],
+ ["Dom",/OBI|BAUHAUS|IKEA|MERKUR|JYSK|LEROY/i],
+ ["Prevoz",/PETROL|OMV|MOL |BOLT|UBER|FLIXBUS|PARKIN|AVTOBUS|SLOVENSKE ZELEZNICE/i],
+ ["Pretplate",/NETFLIX|SPOTIFY|APPLE|GOOGLE|YOUTUBE|OPENAI|ANTHROPIC|CLAUDE|ICLOUD/i],
+ ["Zdravlje",/LEKARNA|APOTEKA|PHARM/i],
+ ["Van kuće",/RESTAVRACIJA|RESTORAN|CAFFE|CAFE|KAVA|BAR |PIZZ|BURGER|MCDONALD|GOSTILNA|KEBAB/i]
+];
+
+/* ---------- IndexedDB ---------- */
+let db;
+const open=()=>new Promise((res,rej)=>{
+  const r=indexedDB.open("novac",1);
+  r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore("tx",{keyPath:"id"});d.createObjectStore("rules",{keyPath:"merchant"});};
+  r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>rej(r.error);
+});
+const all=s=>new Promise((res,rej)=>{const q=db.transaction(s).objectStore(s).getAll();q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
+const put=(s,items)=>new Promise((res,rej)=>{const t=db.transaction(s,"readwrite"),o=t.objectStore(s);items.forEach(i=>o.put(i));t.oncomplete=res;t.onerror=()=>rej(t.error)});
+
+/* ---------- Parser ---------- */
+const RE=/POS NAKUP\s+(\d{2})\.(\d{2})\.(\d{4})\s+(\d{2}):(\d{2}),\s*kartica\s+\*+(\d+),\s*([\d.]+,\d{2})\s*([A-Z]{3}),\s*(.+?),\s*[^,]+?\s[A-Z]{2}\.\s*Info:/g;
+function parse(text){
+  const out=[];let m;RE.lastIndex=0;
+  while((m=RE.exec(text))){
+    const [,dd,mm,yy,hh,mi,card,amt,cur,merch]=m;
+    const amount=parseFloat(amt.replace(/\./g,"").replace(",","."));
+    const date=`${yy}-${mm}-${dd}T${hh}:${mi}`;
+    const merchant=merch.trim().replace(/\s+/g," ");
+    out.push({id:`${date}|${amount}|${merchant}|${card}`,date,amount,cur,merchant,card});
+  }
+  return out;
+}
+
+/* ---------- State ---------- */
+let TX=[],RULES={},ym=null;
+const catOf=t=>{
+  const k=t.merchant.toUpperCase();
+  if(RULES[k])return RULES[k];
+  for(const [c,re] of DEFAULTS)if(re.test(t.merchant))return c;
+  return null;
+};
+const eur=n=>n.toLocaleString("de-DE",{style:"currency",currency:"EUR"});
+const months=()=>[...new Set(TX.map(t=>t.date.slice(0,7)))].sort();
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const say=(t,warn)=>{$("msg").textContent=t;$("msg").className=warn?"warn":""};
+
+async function load(){
+  TX=await all("tx");RULES={};(await all("rules")).forEach(r=>RULES[r.merchant]=r.category);
+  const ms=months();
+  if(!ym||!ms.includes(ym))ym=ms.length?ms[ms.length-1]:new Date().toISOString().slice(0,7);
+  render();
+}
+
+function select(t){
+  const c=catOf(t);
+  return `<select data-m="${esc(t.merchant)}" class="${c?"":"todo"}" aria-label="Kategorija za ${esc(t.merchant)}">`+
+    (c?"":`<option value="">Izaberi…</option>`)+
+    CATS.map(x=>`<option${x===c?" selected":""}>${x}</option>`).join("")+`</select>`;
+}
+
+function render(){
+  const ms=months(),i=ms.indexOf(ym);
+  $("prev").disabled=i<=0;$("next").disabled=i<0||i>=ms.length-1;
+  $("month").textContent=new Date(ym+"-01").toLocaleDateString("sr-Latn",{month:"long",year:"numeric"});
+  const cur=TX.filter(t=>t.date.startsWith(ym)).sort((a,b)=>b.date.localeCompare(a.date));
+  const sum=cur.reduce((s,t)=>s+t.amount,0);
+  $("total").textContent=eur(sum);
+  const days=new Set(cur.map(t=>t.date.slice(0,10))).size;
+  $("sub").textContent=cur.length?`${cur.length} kupovina, prosječno ${eur(sum/cur.length)}, ${days} dana sa troškom`:"Nema podataka za ovaj mjesec";
+
+  const todoMerch=[...new Map(cur.filter(t=>!catOf(t)).map(t=>[t.merchant.toUpperCase(),t])).values()];
+  $("todoWrap").hidden=!todoMerch.length;
+  $("todo").innerHTML=todoMerch.map(t=>`<div class="tx"><div class="m">${esc(t.merchant)}</div><div>${select(t)}</div></div>`).join("");
+
+  const byCat={};cur.forEach(t=>{const c=catOf(t)||"Nekategorizovano";byCat[c]=(byCat[c]||0)+t.amount});
+  const ce=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
+  $("cats").innerHTML=ce.length?ce.map(([c,v])=>`<div class="bar"><div class="row"><span>${c}</span><span>${eur(v)}</span></div><div class="track"><div class="fill" style="width:${(v/ce[0][1])*100}%"></div></div></div>`).join(""):`<div class="empty">Uvezi sms.txt da vidiš statistiku.</div>`;
+
+  const byM={};cur.forEach(t=>{const k=t.merchant;byM[k]=byM[k]||{v:0,n:0};byM[k].v+=t.amount;byM[k].n++});
+  const me=Object.entries(byM).sort((a,b)=>b[1].v-a[1].v).slice(0,5);
+  $("top").innerHTML=me.length?me.map(([k,o])=>`<div class="tx"><div class="m">${esc(k)}</div><div class="a">${eur(o.v)}</div><div class="d">${o.n}× kupovina</div></div>`).join(""):`<div class="empty">Još ništa.</div>`;
+
+  $("list").innerHTML=cur.length?cur.map(t=>{
+    const d=new Date(t.date);
+    return `<div class="tx"><div class="m">${esc(t.merchant)}</div><div class="a">${eur(t.amount)}</div><div class="d">${d.toLocaleDateString("sr-Latn",{day:"numeric",month:"short"})}, ${t.date.slice(11)}</div><div>${select(t)}</div></div>`;
+  }).join(""):`<div class="empty">Prazno.</div>`;
+
+  const lb=+localStorage.getItem("lastBackup")||0;
+  const age=Math.floor((Date.now()-lb)/864e5);
+  $("backupNote").className="note"+(TX.length&&(!lb||age>14)?" warn":"");
+  $("backupNote").textContent=!TX.length?"":!lb?"Backup još nije spremljen. Podaci žive samo u ovom appu.":age>14?`Zadnji backup prije ${age} dana.`:`Zadnji backup prije ${age} dana.`;
+}
+
+/* ---------- Actions ---------- */
+async function addText(text){
+  const found=parse(text);
+  if(!found.length){say("Nijedna poruka nije prepoznata. Provjeri da su to SMS-ovi tipa „POS NAKUP…“.",true);return}
+  const have=new Set(TX.map(t=>t.id));
+  const fresh=found.filter((t,i)=>!have.has(t.id)&&found.findIndex(x=>x.id===t.id)===i);
+  await put("tx",fresh);
+  say(`Dodato ${fresh.length} novih, preskočeno ${found.length-fresh.length} duplikata.`);
+  if(fresh.length){ym=fresh.map(t=>t.date.slice(0,7)).sort().pop()}
+  await load();
+}
+
+document.addEventListener("change",async e=>{
+  const s=e.target;
+  if(s.tagName==="SELECT"&&s.dataset.m&&s.value){
+    await put("rules",[{merchant:s.dataset.m.toUpperCase(),category:s.value}]);
+    await load();
+  }
+});
+$("smsFile").onchange=async e=>{const f=e.target.files[0];if(f)await addText(await f.text());e.target.value=""};
+$("pasteGo").onclick=async()=>{await addText($("paste").value);$("paste").value=""};
+$("prev").onclick=()=>{const m=months();ym=m[m.indexOf(ym)-1]||ym;render()};
+$("next").onclick=()=>{const m=months();ym=m[m.indexOf(ym)+1]||ym;render()};
+
+$("exp").onclick=async()=>{
+  const data=JSON.stringify({v:1,tx:TX,rules:Object.entries(RULES).map(([merchant,category])=>({merchant,category}))});
+  const file=new File([data],`novac-backup-${new Date().toISOString().slice(0,10)}.json`,{type:"application/json"});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file]});
+    else{const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=file.name;a.click()}
+    localStorage.setItem("lastBackup",Date.now());say("Backup spreman. Izaberi „Save to Files“ pa On My iPhone.");render();
+  }catch(err){if(err.name!=="AbortError")say("Backup nije uspio: "+err.message,true)}
+};
+$("bakFile").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const j=JSON.parse(await f.text());
+    if(!Array.isArray(j.tx))throw new Error("pogrešan format fajla");
+    await put("tx",j.tx);await put("rules",j.rules||[]);
+    say(`Vraćeno ${j.tx.length} kupovina.`);await load();
+  }catch(err){say("Backup se ne može pročitati: "+err.message,true)}
+  e.target.value="";
+};
+
+open().then(load).catch(e=>say("Baza se ne može otvoriti (privatni tab?): "+e,true));
+</script>
+</body>
+</html>
